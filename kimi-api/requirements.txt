@@ -1,0 +1,12 @@
+# Kimi – cloud (recommended) + optional local server
+openai>=1.0.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+
+# Local server only (heavy: transformers + torch)
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+transformers>=4.40.0
+torch>=2.0.0
+accelerate>=0.28.0
+safetensors>=0.4.0

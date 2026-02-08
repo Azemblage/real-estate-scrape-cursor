@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}Home - Real Estate Deal Finder{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Statistics Cards -->
+    <div class="col-12 mb-4">
+        <div class="row">
+            <div class="col-md-3 mb-3">
+                <div class="card bg-primary text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-building fa-2x mb-2"></i>
+                        <h5 class="card-title">{{ stats.total_properties or 0 }}</h5>
+                        <p class="card-text">Total Properties</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card bg-success text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-pound-sign fa-2x mb-2"></i>
+                        <h5 class="card-title">£{{ "{:,.0f}".format(stats.average_price or 0) }}</h5>
+                        <p class="card-text">Average Price</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card bg-warning text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-clock fa-2x mb-2"></i>
+                        <h5 class="card-title">{{ stats.recent_additions or 0 }}</h5>
+                        <p class="card-text">Recent Additions</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card bg-info text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-chart-line fa-2x mb-2"></i>
+                        <h5 class="card-title">{{ stats.by_deal_type['liquidation'] if 'liquidation' in stats.by_deal_type else 0 }}</h5>
+                        <p class="card-text">Liquidation Deals</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search Form -->
+    <div class="col-12 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-search me-2"></i>
+                    Find Your Perfect Deal
+                </h5>
+            </div>
+            <div class="card-body">
+                <form id="searchForm" method="POST" action="/api/search">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="location" class="form-label">Location</label>
+                            <input type="text" class="form-control" id="location" name="location" 
+                                   placeholder="e.g., London, Mayfair, Chelsea">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="deal_type" class="form-label">Deal Type</label>
+                            <select class="form-select" id="deal_type" name="deal_type">
+                                <option value="all">All Types</option>
+                                <option value="liquidation">Liquidation</option>
+                                <option value="administration">Administration</option>
+                                <option value="insolvency">Insolvency</option>
+                                <option value="voluntary_arrangement">Voluntary Arrangement</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label for="min_price" class="form-label">Min Price (£)</label>
+                            <input type="number" class="form-control" id="min_price" name="min_price" 
+                                   placeholder="0" min="0">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="max_price" class="form-label">Max Price (£)</label>
+                            <input type="number" class="form-control" id="max_price" name="max_price" 
+                                   placeholder="1000000" min="0">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="min_rooms" class="form-label">Min Rooms</label>
+                            <input type="number" class="form-control" id="min_rooms" name="min_rooms" 
+                                   value="1" min="1" max="10">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="max_rooms" class="form-label">Max Rooms</label>
+                            <input type="number" class="form-control" id="max_rooms" name="max_rooms" 
+                                   value="10" min="1" max="10">
+                        </div>
+                    </div>
+                    
+                    <div class="text-center">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fas fa-search me-2"></i>
+                            Search Deals
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Section -->
+    <div class="col-12">
+        <div id="resultsContainer" style="display: none;">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-list me-2"></i>
+                        Search Results
+                    </h5>
+                    <div>
+                        <button class="btn btn-outline-primary btn-sm" onclick="exportResults()">
+                            <i class="fas fa-download me-1"></i>Export
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="resultsList"></div>
+                    <div id="loadingSpinner" class="text-center" style="display: none;">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('searchForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    const resultsContainer = document.getElementById('resultsContainer');
+    const resultsList = document.getElementById('resultsList');
+    const loadingSpinner = document.getElementById('loadingSpinner');
+    
+    // Show loading
+    resultsContainer.style.display = 'block';
+    loadingSpinner.style.display = 'block';
+    resultsList.innerHTML = '';
+    
+    try {
+        const response = await fetch('/api/search', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            displayResults(data.properties);
+        } else {
+            resultsList.innerHTML = '<div class="alert alert-danger">Error: ' + data.message + '</div>';
+        }
+    } catch (error) {
+        resultsList.innerHTML = '<div class="alert alert-danger">Error: ' + error.message + '</div>';
+    } finally {
+        loadingSpinner.style.display = 'none';
+    }
+});
+
+function displayResults(properties) {
+    const resultsList = document.getElementById('resultsList');
+    
+    if (properties.length === 0) {
+        resultsList.innerHTML = '<div class="alert alert-info">No properties found matching your criteria.</div>';
+        return;
+    }
+    
+    let html = `<div class="row">`;
+    
+    properties.forEach(property => {
+        const dealScore = property.deal_score || {};
+        const scoreClass = dealScore.overall_score >= 80 ? 'success' : 
+                          dealScore.overall_score >= 60 ? 'warning' : 'danger';
+        
+        html += `
+            <div class="col-md-6 col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="badge bg-${scoreClass}">Score: ${dealScore.overall_score || 0}</span>
+                        <span class="badge bg-secondary">${property.deal_type}</span>
+                    </div>
+                    <div class="card-body">
+                        <h6 class="card-title">${property.company_name}</h6>
+                        <p class="card-text text-muted">
+                            <i class="fas fa-map-marker-alt me-1"></i>${property.location}
+                        </p>
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <strong>£${property.price.toLocaleString()}</strong>
+                                <br><small class="text-muted">Price</small>
+                            </div>
+                            <div class="col-4">
+                                <strong>${property.rooms}</strong>
+                                <br><small class="text-muted">Rooms</small>
+                            </div>
+                            <div class="col-4">
+                                <strong>£${(dealScore.potential_savings || 0).toLocaleString()}</strong>
+                                <br><small class="text-muted">Savings</small>
+                            </div>
+                        </div>
+                        ${property.discount_percentage ? `
+                            <div class="mt-2 text-center">
+                                <span class="badge bg-success">${property.discount_percentage.toFixed(1)}% OFF</span>
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="card-footer">
+                        <small class="text-muted">
+                            <i class="fas fa-clock me-1"></i>
+                            ${new Date(property.scraped_at).toLocaleDateString()}
+                        </small>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    html += `</div>`;
+    resultsList.innerHTML = html;
+}
+
+function exportResults() {
+    window.open('/export', '_blank');
+}
+</script>
+{% endblock %} 

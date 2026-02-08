@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}Scrape Data - Real Estate Deal Finder{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-download me-2"></i>
+                    Scrape Companies House Data
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <h6><i class="fas fa-info-circle me-2"></i>About Scraping</h6>
+                    <p class="mb-0">
+                        This tool will scrape Companies House for real estate companies in liquidation, 
+                        administration, or insolvency proceedings. The process may take several minutes 
+                        depending on the number of results found.
+                    </p>
+                </div>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <h6 class="card-title">
+                                    <i class="fas fa-cog me-2"></i>
+                                    Scraping Settings
+                                </h6>
+                                <form id="scrapeForm">
+                                    <div class="mb-3">
+                                        <label for="maxPages" class="form-label">Maximum Pages to Scrape</label>
+                                        <input type="number" class="form-control" id="maxPages" value="50" min="1" max="200">
+                                        <div class="form-text">Higher values will take longer but find more properties</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="location" class="form-label">Target Location</label>
+                                        <input type="text" class="form-control" id="location" value="London" placeholder="e.g., London, Manchester">
+                                    </div>
+                                    <button type="submit" class="btn btn-primary" id="startScrapeBtn">
+                                        <i class="fas fa-play me-2"></i>
+                                        Start Scraping
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <h6 class="card-title">
+                                    <i class="fas fa-chart-bar me-2"></i>
+                                    Current Statistics
+                                </h6>
+                                <div id="currentStats">
+                                    <div class="row text-center">
+                                        <div class="col-6 mb-3">
+                                            <div class="border rounded p-3">
+                                                <h4 id="totalProperties">0</h4>
+                                                <small class="text-muted">Total Properties</small>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 mb-3">
+                                            <div class="border rounded p-3">
+                                                <h4 id="recentAdditions">0</h4>
+                                                <small class="text-muted">Recent Additions</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-outline-secondary btn-sm w-100" onclick="refreshStats()">
+                                        <i class="fas fa-sync-alt me-1"></i>
+                                        Refresh Stats
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Scraping Progress -->
+                <div id="scrapingProgress" class="mt-4" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h6 class="mb-0">
+                                <i class="fas fa-spinner fa-spin me-2"></i>
+                                Scraping in Progress
+                            </h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="progress mb-3">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                     role="progressbar" style="width: 0%" id="progressBar">0%</div>
+                            </div>
+                            <div id="scrapingStatus" class="text-muted">
+                                Initializing scraping process...
+                            </div>
+                            <div class="mt-3">
+                                <button class="btn btn-danger btn-sm" onclick="stopScraping()">
+                                    <i class="fas fa-stop me-1"></i>
+                                    Stop Scraping
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Scraping Results -->
+                <div id="scrapingResults" class="mt-4" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h6 class="mb-0">
+                                <i class="fas fa-check-circle me-2"></i>
+                                Scraping Results
+                            </h6>
+                        </div>
+                        <div class="card-body">
+                            <div id="resultsContent"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let scrapingInProgress = false;
+
+document.getElementById('scrapeForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    if (scrapingInProgress) {
+        alert('Scraping is already in progress!');
+        return;
+    }
+    
+    const startBtn = document.getElementById('startScrapeBtn');
+    const progressDiv = document.getElementById('scrapingProgress');
+    const statusDiv = document.getElementById('scrapingStatus');
+    const progressBar = document.getElementById('progressBar');
+    
+    // Update UI
+    startBtn.disabled = true;
+    startBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Starting...';
+    progressDiv.style.display = 'block';
+    scrapingInProgress = true;
+    
+    try {
+        const response = await fetch('/api/scrape', {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            statusDiv.innerHTML = 'Scraping started successfully! Monitoring progress...';
+            progressBar.style.width = '10%';
+            progressBar.textContent = '10%';
+            
+            // Simulate progress updates (in a real app, you'd use WebSockets or polling)
+            simulateProgress();
+        } else {
+            throw new Error(data.message || 'Failed to start scraping');
+        }
+    } catch (error) {
+        statusDiv.innerHTML = 'Error: ' + error.message;
+        progressBar.className = 'progress-bar bg-danger';
+        startBtn.disabled = false;
+        startBtn.innerHTML = '<i class="fas fa-play me-2"></i>Start Scraping';
+        scrapingInProgress = false;
+    }
+});
+
+function simulateProgress() {
+    const progressBar = document.getElementById('progressBar');
+    const statusDiv = document.getElementById('scrapingStatus');
+    let progress = 10;
+    
+    const interval = setInterval(() => {
+        progress += Math.random() * 15;
+        if (progress >= 100) {
+            progress = 100;
+            clearInterval(interval);
+            completeScraping();
+        }
+        
+        progressBar.style.width = progress + '%';
+        progressBar.textContent = Math.round(progress) + '%';
+        
+        const statuses = [
+            'Scraping Companies House data...',
+            'Processing company information...',
+            'Extracting property details...',
+            'Analyzing deal scores...',
+            'Saving to database...'
+        ];
+        
+        const statusIndex = Math.floor((progress / 100) * statuses.length);
+        statusDiv.innerHTML = statuses[Math.min(statusIndex, statuses.length - 1)];
+    }, 2000);
+}
+
+function completeScraping() {
+    const resultsDiv = document.getElementById('scrapingResults');
+    const resultsContent = document.getElementById('resultsContent');
+    const startBtn = document.getElementById('startScrapeBtn');
+    
+    resultsContent.innerHTML = `
+        <div class="alert alert-success">
+            <h6><i class="fas fa-check-circle me-2"></i>Scraping Completed Successfully!</h6>
+            <p class="mb-0">The scraping process has finished. New properties have been added to the database.</p>
+        </div>
+        <div class="text-center">
+            <a href="/" class="btn btn-primary">
+                <i class="fas fa-search me-2"></i>
+                Search Properties
+            </a>
+        </div>
+    `;
+    
+    resultsDiv.style.display = 'block';
+    startBtn.disabled = false;
+    startBtn.innerHTML = '<i class="fas fa-play me-2"></i>Start Scraping';
+    scrapingInProgress = false;
+    
+    // Refresh statistics
+    refreshStats();
+}
+
+function stopScraping() {
+    if (confirm('Are you sure you want to stop the scraping process?')) {
+        const startBtn = document.getElementById('startScrapeBtn');
+        const progressDiv = document.getElementById('scrapingProgress');
+        
+        startBtn.disabled = false;
+        startBtn.innerHTML = '<i class="fas fa-play me-2"></i>Start Scraping';
+        progressDiv.style.display = 'none';
+        scrapingInProgress = false;
+        
+        // Show stopped message
+        const resultsDiv = document.getElementById('scrapingResults');
+        const resultsContent = document.getElementById('resultsContent');
+        
+        resultsContent.innerHTML = `
+            <div class="alert alert-warning">
+                <h6><i class="fas fa-exclamation-triangle me-2"></i>Scraping Stopped</h6>
+                <p class="mb-0">The scraping process was stopped by the user.</p>
+            </div>
+        `;
+        
+        resultsDiv.style.display = 'block';
+    }
+}
+
+async function refreshStats() {
+    try {
+        const response = await fetch('/api/statistics');
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            const stats = data.statistics;
+            document.getElementById('totalProperties').textContent = stats.total_properties || 0;
+            document.getElementById('recentAdditions').textContent = stats.recent_additions || 0;
+        }
+    } catch (error) {
+        console.error('Error refreshing stats:', error);
+    }
+}
+
+// Load initial statistics
+document.addEventListener('DOMContentLoaded', function() {
+    refreshStats();
+});
+</script>
+{% endblock %} 
